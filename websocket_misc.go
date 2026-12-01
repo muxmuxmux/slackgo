@@ -78,18 +78,57 @@ type ManualPresenceChangeEvent struct {
 
 // UserChangeEvent represents the user change event
 type UserChangeEvent struct {
-	Type    string `json:"type"`
-	User    User   `json:"user"`
-	CacheTS int64  `json:"cache_ts"`
-	EventTS string `json:"event_ts"`
+	Type      string `json:"type"`
+	User      User   `json:"user"`
+	CacheTS   int64  `json:"cache_ts"`
+	EventTS   string `json:"event_ts"`
+	HasStatus bool   `json:"-"`
 }
 
 // UserStatusChangedEvent represents the user status changed event
 type UserStatusChangedEvent struct {
-	Type    string `json:"type"`
-	User    User   `json:"user"`
-	CacheTS int64  `json:"cache_ts"`
-	EventTS string `json:"event_ts"`
+	Type      string `json:"type"`
+	User      User   `json:"user"`
+	CacheTS   int64  `json:"cache_ts"`
+	EventTS   string `json:"event_ts"`
+	HasStatus bool   `json:"-"`
+}
+
+// UnmarshalJSON distinguishes a complete custom status from an unrelated partial user update.
+func (e *UserChangeEvent) UnmarshalJSON(data []byte) error {
+	type event UserChangeEvent
+	if err := json.Unmarshal(data, (*event)(e)); err != nil {
+		return err
+	}
+	e.HasStatus = hasCustomStatus(data)
+	return nil
+}
+
+func (e *UserStatusChangedEvent) UnmarshalJSON(data []byte) error {
+	type event UserStatusChangedEvent
+	if err := json.Unmarshal(data, (*event)(e)); err != nil {
+		return err
+	}
+	e.HasStatus = hasCustomStatus(data)
+	return nil
+}
+
+func hasCustomStatus(data []byte) bool {
+	var fields struct {
+		User struct {
+			Profile struct {
+				Text       *string `json:"status_text"`
+				Emoji      *string `json:"status_emoji"`
+				Expiration *int    `json:"status_expiration"`
+			} `json:"profile"`
+		} `json:"user"`
+	}
+	if json.Unmarshal(data, &fields) != nil {
+		return false
+	}
+	profile := fields.User.Profile
+	return profile.Text != nil && profile.Emoji != nil &&
+		(profile.Expiration != nil || *profile.Text == "" && *profile.Emoji == "")
 }
 
 // UserHuddleChangedEvent represents the user huddle changed event
